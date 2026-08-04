@@ -309,6 +309,7 @@ def _copy_params(model_distributed, model_single):
             dist_param.copy_(to_copy)
 
 
+@torch._dynamo.config.patch(specialize_float=True)
 def _apply_models(
     model_single_node,
     model_distributed,
@@ -325,18 +326,17 @@ def _apply_models(
     forward_distributed = model_distributed
     if use_compile:
         # Each parametrized case compiles the same module.forward code object with
-        # a different shape/recipe; with dynamic=False those guards accumulate and
+        # a different shape/recipe; shape/recipe guards accumulate and
         # eventually trip Dynamo's recompile_limit. Reset so every case starts from
         # a clean compile cache (mirrors the single-GPU torch.compile tests).
+        # Specializing floats keeps quantizer configuration values (for example,
+        # amax_epsilon) out of the symbolic-shape domain.
         torch._dynamo.reset()
-        # dynamic=False for now: a symbolic shape would land in an OpaqueValueBundle
-        # (value-opaque op arg) whose hash chokes on non-nested SymInt. Force static
-        # shapes (recompile per shape) until the bundle handles symbolic shapes.
         forward_single_node = torch.compile(
-            model_single_node, fullgraph=True, mode=compile_mode, dynamic=False
+            model_single_node, fullgraph=True, mode=compile_mode, dynamic=True
         )
         forward_distributed = torch.compile(
-            model_distributed, fullgraph=True, mode=compile_mode, dynamic=False
+            model_distributed, fullgraph=True, mode=compile_mode, dynamic=True
         )
     with te.autocast(
         enabled=QUANTIZATION is not None,

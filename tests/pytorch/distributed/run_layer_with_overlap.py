@@ -361,6 +361,7 @@ def _compare_tensors(name, test, ref, rtol, atol):
     return numerics_failed, numerics_info
 
 
+@torch._dynamo.config.patch(specialize_float=True)
 def _train(opts):
     if "OMPI_COMM_WORLD_SIZE" in os.environ:
         # Execution with `mpirun -np N`
@@ -553,10 +554,8 @@ def _train(opts):
 
     if opts.compile:
         for i, layer in enumerate(test_model.layers):
-            # dynamic=False for now: symbolic shapes would land in an OpaqueValueBundle
-            # op arg whose hash chokes on non-nested SymInt (see run_numerics).
             test_model.layers[i] = torch.compile(
-                layer, fullgraph=True, mode=opts.compile_mode, dynamic=False
+                layer, fullgraph=True, mode=opts.compile_mode, dynamic=True
             )
         dist_print(
             f"Compiled test model layers with torch.compile (mode={opts.compile_mode})...",
